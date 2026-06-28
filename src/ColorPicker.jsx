@@ -88,7 +88,24 @@ function parseColorString(input) {
   const s = (input || '').trim().toLowerCase();
   if (!s) return null;
 
-  let m = s.match(/^oklch\s*\(\s*([^)]+?)\s*\)$/);
+  // Hex: #rgb, #rgba, #rrggbb, #rrggbbaa (# optional).
+  let m = s.match(/^#?([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/);
+  if (m) {
+    const hex = m[1];
+    const short = hex.length === 3 || hex.length === 4;
+    const byte = (i) => {
+      const pair = short ? hex[i] + hex[i] : hex.slice(i * 2, i * 2 + 2);
+      return parseInt(pair, 16) / 255;
+    };
+    const r = byte(0);
+    const g = byte(1);
+    const b = byte(2);
+    const pA = hex.length === 4 || hex.length === 8 ? byte(3) : 1;
+    const [pL, pC, pH] = srgbToOklch(r, g, b);
+    return { l: pL, c: pC, h: pH, a: pA };
+  }
+
+  m = s.match(/^oklch\s*\(\s*([^)]+?)\s*\)$/);
   if (m) {
     const [main, alphaPart] = m[1].split('/').map((x) => x.trim());
     const parts = main.split(/[,\s]+/).filter(Boolean);
@@ -151,6 +168,16 @@ function formatRgbString(r, g, b, a) {
   const b255 = Math.round(Math.max(0, Math.min(1, b)) * 255);
   if (a < 0.9995) return `rgb(${r255} ${g255} ${b255} / ${+a.toFixed(3)})`;
   return `rgb(${r255}, ${g255}, ${b255})`;
+}
+
+function formatHexString(r, g, b, a) {
+  const toHex = (x) =>
+    Math.round(Math.max(0, Math.min(1, x)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  const base = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  if (a < 0.9995) return `${base}${toHex(a)}`;
+  return base;
 }
 
 // ====================================================================
@@ -221,6 +248,7 @@ export default function ColorPicker() {
 
   const oklchStr = formatOklchString(l, c, h, a);
   const rgbStr = formatRgbString(rOut, gOut, bOut, a);
+  const hexStr = formatHexString(rOut, gOut, bOut, a);
 
   const updateField = useCallback((field, value) => {
     setColor((prev) => ({ ...prev, [field]: value }));
@@ -273,6 +301,10 @@ export default function ColorPicker() {
             <CopyRow
               value={rgbStr}
               hint={inGamut ? 'rgb' : 'rgb · mapped'}
+            />
+            <CopyRow
+              value={hexStr}
+              hint={inGamut ? 'hex' : 'hex · mapped'}
             />
           </section>
 
